@@ -109,6 +109,55 @@ function verify(venue, { data, query, headers: h }) {
 			break;
 	}
 }
+function verifyCancel(venue, requests) {
+	const request = requests.find(
+		(r) => venue !== "hyperliquid" || r.data.action?.type === "cancel",
+	);
+	assert.ok(request);
+	const { path, headers: h, data, query, method } = request;
+	const params = { ...data, ...query };
+	const routes = {
+		gateio: ["DELETE", "/spot/orders/42", h.sign],
+		kucoin: [
+			"DELETE",
+			"/api/v1/hf/orders/42",
+			h["kc-api-sign"] && h["kc-api-partner-sign"],
+		],
+		coinbase: [
+			"POST",
+			"/api/v3/brokerage/orders/batch_cancel",
+			h.authorization,
+			data.order_ids?.[0],
+		],
+		hyperliquid: [
+			"POST",
+			"/exchange",
+			data.signature?.r,
+			data.action?.cancels?.[0]?.o,
+		],
+		kraken: ["POST", "/0/private/CancelOrder", h["api-sign"], data.txid],
+		htx: ["POST", "/v1/order/orders/42/submitcancel", query.Signature],
+		binance: ["DELETE", "/api/v3/order", params.signature, params.orderId],
+		bybit: ["POST", "/v5/order/cancel", h["x-bapi-sign"], data.orderId],
+		okx: [
+			"POST",
+			"/api/v5/trade/cancel-order",
+			h["ok-access-sign"],
+			data.ordId,
+		],
+		bitget: [
+			"POST",
+			"/api/v2/spot/trade/cancel-order",
+			h["access-sign"],
+			data.orderId,
+		],
+	};
+	const route = routes[venue];
+	assert.equal(method, route[0]);
+	assert.ok(path.endsWith(route[1]));
+	assert.ok(route[2]);
+	if (route.length === 4) assert.equal(String(route[3]), "42");
+}
 for (const venue of venues) {
 	test(`${venue} signed post-only attribution and owned cancellation`, async (t) => {
 		const requests = await server(t, ({ data }) => {
@@ -144,11 +193,7 @@ for (const venue of venues) {
 		assert.equal(requests.length, before);
 		const cancelled = await cancelOwned(venue, options);
 		assert.equal(cancelled.orders[0].status, "cancelled");
-		assert.ok(
-			requests
-				.slice(before)
-				.some((r) => JSON.stringify([r.data, r.query, r.path]).includes("42")),
-		);
+		verifyCancel(venue, requests.slice(before));
 		assert.equal((await cancelOwned(venue, options)).orders.length, 0);
 	});
 }
@@ -298,4 +343,24 @@ test("Hyperliquid SDK sends signed 0.1% approval when unapproved", async (t) => 
 	);
 	assert.ok(approval?.data.signature.r);
 	assert.equal(approval.data.action.maxFeeRate, "0.1%");
+});
+
+test("UTC rollover resets daily usage and keeps the named session and open reservations", async (t) => {
+	t.mock.timers.enable({
+		apis: ["Date"],
+		now: Date.parse("2026-06-30T23:59:59Z"),
+	});
+	await server(t, () => results.binance);
+	const options = {
+		...setup(t),
+		session: "overnight",
+		caps: { session: 50, daily: 50 },
+	};
+	await executeOrder(input, options);
+	t.mock.timers.tick(1000);
+	const preview = await executeOrder(input, { ...options, live: false });
+	assert.equal(preview.safety.day, "2026-07-01");
+	assert.deepEqual(preview.safety.used, { daily: "0", session: "50", open: 1 });
+	assert.equal(preview.safety.checks.daily, true);
+	assert.equal(preview.safety.checks.session, false);
 });
