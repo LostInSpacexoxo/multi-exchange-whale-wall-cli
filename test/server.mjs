@@ -10,7 +10,7 @@ export const metadata = {
 	maxBuilderFee: 100,
 };
 
-export async function server(t, respond) {
+export async function server(t, respond, info = metadata) {
 	const requests = [];
 	const http = createServer(async (req, res) => {
 		let body = "";
@@ -27,7 +27,7 @@ export async function server(t, respond) {
 			method: req.method,
 		};
 		requests.push(entry);
-		const result = metadata[data.type] ?? respond(entry);
+		const result = info[data.type] ?? respond(entry);
 		res.writeHead(result === undefined ? 400 : 200, {
 			"content-type": "application/json",
 		});

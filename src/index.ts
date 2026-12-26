@@ -1,5 +1,6 @@
 export * from "./analysis.js";
 export { fetchBook, fetchBooks } from "./books.js";
+export * from "./execution.js";
 export {
 	type Book,
 	type Level,
