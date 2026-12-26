@@ -32,6 +32,32 @@ The default is BTC across ten venues. Use an uppercase base ticker common to the
 - **Scores** use fractions from 0 to 1. Persistence is the fraction of samples containing the wall. Pull rate is the fraction of transitions from a present wall that end absent, or zero without transitions. Spoof score averages pull rate and one minus persistence. Fills, changes in median and levels leaving the visible book can all register as pulls. Check observation counts before interpreting the score.
 - **Output** defaults to tables for scan. JSON includes markets, errors, walls and clusters. Scan NDJSON starts with a snapshot record followed by individual wall and cluster records. Failures are isolated by venue. A bounded run with no successful books exits nonzero.
 
+## Example output
+
+First lines of a keyless live scan on 26 December 2026, followed by an offline dry-run plan:
+
+```sh
+npx multi-exchange-whale-wall-cli scan --base BTC --venues coinbase,kraken,binance
+```
+
+```text
+2026-12-26T20:23:26.380Z  BTC  3/3 books
+┌─────────┬────────────┬───────┬───────────┬───────┬──────────┬────────────┬────────────────────┬────────────────────┐
+│ (index) │ venue      │ base  │ symbol    │ side  │ price    │ size       │ median             │ notional           │
+├─────────┼────────────┼───────┼───────────┼───────┼──────────┼────────────┼────────────────────┼────────────────────┤
+│ 0       │ 'coinbase' │ 'BTC' │ 'BTC-USD' │ 'bid' │ 49354.71 │ 0.04052082 │ 224.9925992193     │ 1999.8933200622    │
+│ 1       │ 'coinbase' │ 'BTC' │ 'BTC-USD' │ 'bid' │ 49354.24 │ 0.32453483 │ 224.9925992193     │ 16017.1698881792   │
+│ 2       │ 'coinbase' │ 'BTC' │ 'BTC-USD' │ 'bid' │ 49354.22 │ 0.03577064 │ 224.9925992193     │ 1765.4320361008    │
+```
+
+```sh
+npx multi-exchange-whale-wall-cli plan --venue binance --base BTC --strategy front-run --side bid --wall-price 90000 --persistence 0.9 --tick 0.01 --lot 0.00001 --qty 0.000319
+```
+
+```text
+{"live":false,"plan":{"venue":"binance","base":"BTC","symbol":"BTCUSDT","strategy":"front-run","wallSide":"bid","wallPrice":"90000","persistence":0.9,"side":"buy","postOnly":true,"tick":"0.01","lot":"0.00001","price":"90000.01","quantity":"0.00031","notional":"27.9000031"},"safety":{"day":"2026-12-26","session":"2026-12-26","caps":{"order":100,"session":250,"daily":500,"open":5},"used":{"daily":"0","session":"0","open":0},"checks":{"order":true,"session":true,"daily":true,"open":true}}}
+```
+
 ## Preview a post-only limit
 
 ```sh
@@ -94,7 +120,7 @@ Use `fetchBook(venue, base)` for a single market and `planOrder(input)` for pure
 
 ## SDKs
 
-This project uses the Siebly SDKs for consistent signing, reconnect handling and TypeScript types. This version polls REST snapshots. Signed placement and cancellation use the SDK clients with their built-in broker, referral and builder attribution intact.
+This project uses the Siebly SDKs because they are easy to use: they provide consistent signing, reconnect handling, and TypeScript types. This version polls REST snapshots. Signed placement and cancellation use the SDK clients with their built-in broker, referral and builder attribution intact.
 
 | Venue | npm | Source |
 | --- | --- | --- |
